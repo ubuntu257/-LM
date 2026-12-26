@@ -6,6 +6,8 @@
 (function (root) {
   const ICONS = (typeof module !== 'undefined' && module.exports) ? require('./icons.js') : root.PopIcons;
 
+  const QR = (typeof module !== 'undefined' && module.exports) ? require('./qrcode.js') : root.qrcode;
+
   const STORES = {
     homecc: { name: '홈씨씨', color: '#CC6A45' },
     dobong: { name: '도봉점', color: '#14702F' },
@@ -201,6 +203,13 @@
     b.raw(`<g data-f="photo"><rect x="${n2(px)}" y="${n2(y)}" width="${n2(pw)}" height="${n2(h)}" rx="${n2(Math.min(9, h / 6))}" fill="#F0F0EE"/>`
       + `<text x="${n2(b.W / 2)}" y="${n2(y + h / 2 + 2.6)}" font-size="${n2(Math.min(7.5, h / 6))}" font-weight="700" text-anchor="middle" fill="#8A8A86">제품 사진 자리</text></g>`);
     b.warn.push({ f: 'photo', kind: 'photo', msg: '사진이 아직 없어요. 사진을 고르거나 "사진 없이 크게"를 체크하세요.' });
+  }
+
+  // 사진 비율을 알면 사진 크기에 꼭 맞는 칸을 만들어 모서리를 둥글린다
+  function drawFramed(b, p, x, y, w, h) {
+    if (!p.photo || p.photoFill || !p.photoRatio || h < 30) { drawPhoto(b, p, x, y, w, h); return; }
+    const fw = Math.min(w, h * p.photoRatio), fh = fw / p.photoRatio;
+    b.image(p.photo, x + (w - fw) / 2, y + (h - fh) / 2, fw, fh, { f: 'photo', fill: true, round: true, zoom: p.photoZoom });
   }
 
   function infoFit(b, p, w, h) {
@@ -484,7 +493,226 @@
     }
   }
 
-  const DRAW = { sale: drawSale, intro: drawIntro, notice: drawNotice, bundle: drawBundle };
+  /* ── 5. 사진 중심형 ── */
+  function drawCenter(b, p, c) {
+    const { W, H } = b, cx = W / 2;
+    const price = digits(p.price);
+    b.rect(0, 0, W, 6, c);
+    b.rect(0, H - 6, W, 6, c);
+
+    // 아래쪽: 작은 글, 가격(선택), 설명
+    const info = infoFit(b, p, 182);
+    const brandH = brandHeight(p, 13);
+    let bottom = H - 6 - 7;
+    if (info.h) { b.block(cx, bottom - info.h, info, { fill: '#444444', f: 'info' }); bottom -= info.h + 6; }
+    let top = 6 + 9;
+    if (brandH) { drawBrand(b, p, top, brandH, c); top += brandH + 5; }
+
+    // 사진 비율을 알면 종이에서 차지할 높이를 미리 안다. 가로로 긴 사진이면 남는 자리를 글에 준다
+    const pw = 186;
+    const ratio = p.photo ? Number(p.photoRatio) || 1.33 : 1.33;
+    const wantH = p.photoFill && p.photo ? 999 : pw / ratio;
+    const wide = p.noPhoto || wantH < 125;
+    const ps = !price ? 0 : Math.min(p.noPhoto ? 54 : wide ? 42 : 32, 176 / b.priceWidth(price));
+    const priceH = ps ? ps * NUM + ps * 0.21 : 0;
+
+    const name = b.fit(p.name, p.noPhoto ? { w: 186, h: 116, max: 48, min: 12, lines: 3, f: 'name', name: '상품명' }
+      : { w: 186, h: wide ? 64 : 46, max: wide ? 33 : 27, min: 10, lines: 2, f: 'name', name: '상품명' });
+    const sub = b.fit(p.sub, { w: 182, h: wide ? 34 : 26, max: wide ? 14 : 11.5, min: 6, lines: 2, weight: 700, lh: 1.32, f: 'sub', name: '한 줄 설명' });
+
+    const texts = name.h + sub.h + priceH;
+    const parts = (name.h ? 1 : 0) + (sub.h ? 1 : 0) + (ps ? 1 : 0);
+    const gapMin = 7;
+    const room = bottom - top - texts - gapMin * parts;
+    const photoH = p.noPhoto ? 0 : Math.min(room, wantH);
+    // 남은 자리는 글과 사진 사이에 고르게 나눈다
+    const gap = gapMin + Math.max(0, room - photoH) / (parts + (p.noPhoto ? 1 : 2));
+    let y = top + (gap - gapMin);
+    const next = (h) => { const at = y; y += h + gap; return at; };
+    if (name.h) b.block(cx, next(name.h), name, { fill: INK, f: 'name' });
+    if (!p.noPhoto) {
+      const at = next(photoH);
+      drawFramed(b, p, (W - pw) / 2, at, pw, photoH);
+    }
+    if (sub.h) b.block(cx, next(sub.h), sub, { fill: '#333333', f: 'sub' });
+    if (ps) b.price(cx, next(priceH) + ps * NUM, price, ps, c, 'price');
+  }
+
+  /* ── 6. 신상품형 (왼쪽 맞춤) ── */
+  function drawFresh(b, p, c) {
+    const { W, H } = b, L = 14, w = W - 28;
+    const price = digits(p.price);
+    const left = { anchor: 'start' };
+    b.rect(0, 0, 7, H, c);
+
+    // 위: 큰 행사 문구와 브랜드
+    const brand = p.logo ? null : b.fit(p.brand, { w: 66, h: 9, max: 8.5, min: 4, lines: 1, f: 'brand', name: '브랜드' });
+    const hasBrand = p.logo || (brand && brand.h);
+    const kick = b.fit(p.freshKicker, { w: hasBrand ? 116 : w, h: 42, max: 38, min: 10, lines: 1, f: 'freshKicker', name: '행사 문구' });
+    let top = 15;
+    if (p.logo) b.image(p.logo, W - 14 - 58, top + 2, 58, 16, { f: 'logo' });
+    else if (hasBrand) b.block(W - 14, top + 3, brand, { fill: INK, f: 'brand', anchor: 'end' });
+    b.block(L, top, kick, { ...left, fill: c, f: 'freshKicker' });
+    top += Math.max(kick.h, hasBrand ? 18 : 0) + 8;
+
+    // 아래에서부터: 작은 글, 가격, 설명, 상품명
+    const info = infoFit(b, p, w);
+    let y = H - 11;
+    if (info.h) { b.block(L, y - info.h, info, { ...left, fill: '#444444', f: 'info' }); y -= info.h + 5; }
+    if (price) {
+      const size = Math.min(p.noPhoto ? 56 : 42, (w - 4) / b.priceWidth(price));
+      y -= size * 0.21;
+      b.price(L + (b.priceWidth(price) * size) / 2, y, price, size, c, 'price');
+      y -= size * NUM + 8;
+    }
+    const sub = b.fit(p.sub, { w, h: p.noPhoto ? 34 : 26, max: p.noPhoto ? 13 : 10.5, min: 5.5, lines: 2, weight: 700, lh: 1.32, f: 'sub', name: '한 줄 설명' });
+    if (sub.h) { b.block(L, y - sub.h, sub, { ...left, fill: '#333333', f: 'sub' }); y -= sub.h + 5; }
+    const name = b.fit(p.name, p.noPhoto ? { w, h: Math.max(26, y - top - 4), max: 46, min: 12, lines: 4, f: 'name', name: '상품명' }
+      : { w, h: 46, max: 25, min: 10, lines: 2, f: 'name', name: '상품명' });
+    if (p.noPhoto) { b.block(L, top + (y - top - name.h) / 2, name, { ...left, fill: INK, f: 'name' }); return; }
+    b.block(L, y - name.h, name, { ...left, fill: INK, f: 'name' });
+    drawFramed(b, p, L, top, w, y - name.h - 8 - top);
+  }
+
+  /* ── 7. 베스트 순위형 ── */
+  function drawRank(b, p, c) {
+    const { W, H } = b, cx = W / 2;
+    const rows = [1, 2, 3].map((i) => ({ i, n: String(p['rn' + i] || '').trim(), d: String(p['rd' + i] || '').trim(), v: digits(p['rp' + i]) })).filter((r) => r.n);
+    const head = b.fit(p.rankTitle, { w: 182, h: 56, max: 27, min: 10, lines: 2, keep: 0.6, lh: 1.2, f: 'rankTitle', name: '제목' });
+    const brandH = brandHeight(p, 12);
+    const bandH = 14 + (head.h || 10) + 14;
+    b.rect(0, 0, W, bandH, c);
+    b.block(cx, (bandH - head.h) / 2, head, { fill: WHITE, f: 'rankTitle' });
+    const info = infoFit(b, p, 186);
+    let bottom = H - 10;
+    if (info.h) { b.block(cx, bottom - info.h, info, { fill: '#444444', f: 'info' }); bottom -= info.h + 5; }
+    if (brandH) { drawBrand(b, p, bottom - brandH, brandH, c); bottom -= brandH + 5; }
+    if (!rows.length) { b.warn.push({ f: 'rn1', msg: '상품을 하나 이상 적어 주세요.' }); return; }
+    const top = bandH + 4, rowH = Math.min(68, (bottom - top) / rows.length);
+    const y0 = top + (bottom - top - rowH * rows.length) / 2;
+    const x = 52, tw = W - 14 - x;
+    const cells = rows.map((r) => ({
+      ...r,
+      nf: b.fit(r.n, { w: tw, h: rowH * 0.42, max: 15.5, min: 6.5, lines: 2, f: 'rn' + r.i, name: `${r.i}위 상품명` }),
+      df: b.fit(r.d, { w: tw, h: 7, max: 6.4, min: 4, lines: 1, weight: 700, f: 'rd' + r.i, name: `${r.i}위 설명` }),
+    }));
+    cells.forEach((r, i) => {
+      const ry = y0 + rowH * i, mid = ry + rowH / 2;
+      if (i) b.line(14, ry, W - 14, ry, '#CFCFCB', 0.5);
+      b.text(30, mid + 40 * NUM / 2, String(r.i), 40, { fill: c, f: 'rn' + r.i });
+      const ps = r.v ? Math.min(17, tw / b.priceWidth(r.v)) : 0;
+      const all = r.nf.h + (r.df.h ? 3 + r.df.h : 0) + (ps ? 5 + ps * NUM : 0);
+      let y = mid - all / 2;
+      y = b.block(x, y, r.nf, { fill: INK, f: 'rn' + r.i, anchor: 'start' });
+      if (r.df.h) y = b.block(x, y + 3, r.df, { fill: '#444444', f: 'rd' + r.i, anchor: 'start' });
+      if (ps) b.price(x + (b.priceWidth(r.v) * ps) / 2, y + 5 + ps * NUM, r.v, ps, c, 'rp' + r.i);
+    });
+  }
+
+  /* ── 8. 가격표형 ── */
+  const MAX_ITEMS = 24;
+  // 한 줄에 "이름<탭>가격" 으로 보관한다
+  function itemsOf(p) {
+    return String(p.items || '').split('\n').map((line) => {
+      const [n, v] = line.split('\t');
+      return { n: String(n || '').trim(), v: digits(v) };
+    });
+  }
+  function drawList(b, p, c) {
+    const { W, H } = b, cx = W / 2;
+    const rows = itemsOf(p).map((r, i) => ({ ...r, i })).filter((r) => r.n);
+    const head = b.fit(p.listTitle, { w: 182, h: 40, max: 26, min: 9, lines: 2, keep: 0.6, lh: 1.2, f: 'listTitle', name: '제목' });
+    const bandH = 12 + (head.h || 8) + 12;
+    b.rect(0, 0, W, bandH, c);
+    b.block(cx, (bandH - head.h) / 2, head, { fill: WHITE, f: 'listTitle' });
+    const info = infoFit(b, p, 186);
+    let bottom = H - 10;
+    if (info.h) { b.block(cx, bottom - info.h, info, { fill: '#444444', f: 'info' }); bottom -= info.h + 5; }
+    const brandH = brandHeight(p, 11);
+    if (brandH) { drawBrand(b, p, bottom - brandH, brandH, c); bottom -= brandH + 4; }
+    if (!rows.length) { b.warn.push({ f: 'item0', msg: '상품 이름과 가격을 적어 주세요.' }); return; }
+
+    const top = bandH + 5, rowH = Math.min(38, (bottom - top) / rows.length);
+    const size = Math.min(15, rowH * 0.56);
+    const longest = Math.max(0, ...rows.filter((r) => r.v).map((r) => b.priceWidth(r.v)));
+    const ps = Math.min(size * 1.12, 80 / (longest || 1));
+    rows.forEach((r, k) => {
+      const y = top + rowH * k, mid = y + rowH / 2;
+      if (k) b.line(14, y, W - 14, y, '#CFCFCB', 0.4);
+      const pw = r.v ? b.priceWidth(r.v) * ps + 6 : 0;
+      const nf = b.fit(r.n, { w: W - 28 - pw, h: rowH * 0.86, max: size, min: Math.min(3.6, size), lines: rowH > 13 ? 2 : 1, keep: 0.6, lh: 1.15, f: 'item' + r.i, name: `${k + 1}번째 상품` });
+      b.block(14, mid - nf.h / 2, nf, { fill: INK, f: 'item' + r.i, anchor: 'start' });
+      if (r.v) b.price(W - 14, mid + ps * NUM / 2, r.v, ps, c, 'item' + r.i, 'end');
+      else b.warn.push({ f: 'item' + r.i, msg: `${k + 1}번째 상품에 가격이 없어요.` });
+    });
+  }
+
+  /* ── 9. QR 안내형 ── */
+  // 적은 주소를 QR 에 넣을 주소로 다듬는다. 주소로 볼 수 없으면 빈 글자를 돌려준다
+  function qrAddress(text) {
+    let t = String(text || '').trim();
+    if (!t || /\s/.test(t)) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(t)) t = 'https://' + t;
+    try {
+      const u = new URL(t);
+      return /^https?:$/.test(u.protocol) && /[^.]\.[^.]/.test(u.hostname) ? u.href : '';
+    } catch (err) { return ''; }
+  }
+  function drawQrCode(b, address, x, y, size) {
+    const qr = QR(0, 'M');
+    qr.addData(address, 'Byte');
+    qr.make();
+    const n = qr.getModuleCount(), m = size / (n + 8);   // 둘레 여백 4칸은 QR 규격
+    let d = '';
+    for (let r = 0; r < n; r++) {
+      for (let q = 0; q < n; q++) {
+        if (!qr.isDark(r, q)) continue;
+        let run = 1;
+        while (q + run < n && qr.isDark(r, q + run)) run++;
+        d += `M${q + 4} ${r + 4}h${run}v1h-${run}z`;
+        q += run;
+      }
+    }
+    b.rect(x, y, size, size, WHITE);
+    b.raw(`<path d="${d}" fill="#000000" shape-rendering="crispEdges" transform="translate(${n2(x)} ${n2(y)}) scale(${m.toFixed(5)})" data-f="qrUrl"/>`);
+    return m;
+  }
+  function drawQr(b, p, c) {
+    const { W, H } = b, cx = W / 2;
+    const address = qrAddress(p.qrUrl);
+    b.rect(0, 0, W, H, c);
+    const brandH = brandHeight(p, 12);
+    const head = b.fit(p.qrTitle, { w: 184, h: 66, max: 31, min: 10, lines: 2, keep: 0.6, lh: 1.2, f: 'qrTitle', name: '큰 문구' });
+    const sub = b.fit(p.qrSub, { w: 180, h: 28, max: 11.5, min: 5.5, lines: 2, weight: 700, lh: 1.34, f: 'qrSub', name: '아래 설명' });
+    const shown = p.qrShow && address ? address.replace(/^https?:\/\//, '').replace(/\/$/, '') : '';
+    const link = b.fit(shown, { w: 176, h: 13, max: 7.5, min: 3.8, lines: 2, ls: 0, lh: 1.25, weight: 700, f: 'qrUrl', name: '주소' });
+
+    // 가운데 흰 판 안에 QR 을 크게
+    const foot = brandH ? brandH + 14 : 0;
+    const other = head.h + 12 + (sub.h ? sub.h + 11 : 0) + (link.h ? link.h + 6 : 0);
+    const size = Math.min(150, H - 36 - foot - other);
+    let y = 18 + (H - 36 - foot - other - size) / 2;
+    y = b.block(cx, y, head, { fill: WHITE, f: 'qrTitle' }) + 12;
+    b.rect(cx - size / 2, y, size, size, WHITE, 7);
+    if (address) {
+      let m = 0;
+      try { m = drawQrCode(b, address, cx - size / 2 + 3, y + 3, size - 6); } catch (err) { /* 너무 길면 아래에서 알린다 */ }
+      if (m < 1.2) b.warn.push({ f: 'qrUrl', msg: '주소가 너무 길어서 QR이 잘 안 찍힐 수 있어요. 짧은 주소를 쓰세요.' });
+    } else {
+      b.text(cx, y + size / 2 + 4, 'QR 자리', 12, { fill: '#8A8A86', weight: 700, f: 'qrUrl' });
+      b.warn.push({ f: 'qrUrl', msg: String(p.qrUrl || '').trim() ? '주소가 맞는지 확인하세요. 예: smartstore.naver.com/가게이름' : '열릴 주소를 넣으면 QR이 만들어져요.' });
+    }
+    y += size + 6;
+    if (link.h) y = b.block(cx, y, link, { fill: WHITE, f: 'qrUrl' }) + 6;
+    if (sub.h) b.block(cx, y + 5, sub, { fill: WHITE, f: 'qrSub' });
+    if (brandH) {
+      // 로고 그림은 색 바탕에 묻히지 않게 흰 띠 위에 놓는다
+      if (p.logo) b.rect(50, H - 14 - brandH - 3, W - 100, brandH + 6, WHITE, 6);
+      drawBrand(b, p, H - 14 - brandH, brandH, WHITE);
+    }
+  }
+
+  const DRAW = { fresh: drawFresh, rank: drawRank, list: drawList, qr: drawQr, center: drawCenter, sale: drawSale, intro: drawIntro, notice: drawNotice, bundle: drawBundle };
 
   /** POP 하나를 그린다. measure(글, 굵기) 는 글자 크기 1일 때의 폭을 돌려주는 함수 */
   function renderPop(pop, measure, uid) {
@@ -497,7 +725,7 @@
     return { svg: b.svg(), warn: b.warn, W, H, land };
   }
 
-  const api = { renderPop, STORES, discountRate, digits, won, dealsOf };
+  const api = { renderPop, STORES, MAX_ITEMS, itemsOf, qrAddress, discountRate, digits, won, dealsOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PopLayout = api;
 })(this);

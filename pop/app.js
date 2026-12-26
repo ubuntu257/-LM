@@ -3,7 +3,7 @@
  * 입력 화면, 저장, 바코드북 찾기, 인쇄를 맡는다. 그림은 layout.js 가 그린다.
  */
 (function () {
-  const { renderPop, STORES, discountRate, digits, won } = window.PopLayout;
+  const { renderPop, STORES, MAX_ITEMS, itemsOf, qrAddress, discountRate, digits, won } = window.PopLayout;
   const ICONS = window.PopIcons;
   const $ = (id) => document.getElementById(id);
   const $$ = (sel, root) => [...(root || document).querySelectorAll(sel)];
@@ -13,12 +13,22 @@
     { key: 'intro', name: '상품 소개형' },
     { key: 'notice', name: '안내형' },
     { key: 'bundle', name: '묶음 할인형' },
+    { key: 'center', name: '사진 중심형' },
+    { key: 'fresh', name: '신상품형' },
+    { key: 'rank', name: '베스트 순위형' },
+    { key: 'list', name: '가격표형' },
+    { key: 'qr', name: 'QR 안내형' },
   ];
   // 인쇄 전에 예시 글이 남았는지 살펴볼 칸
   const SAMPLE_CHECK = {
     sale: { name: '상품명', sub: '한 줄 설명', price: '정가', salePrice: '판매가', info: '맨 아래 작은 글' },
     intro: { headline: '큰 문구', name: '상품명', price: '판매가', ft1: '특장점 1', fd1: '특장점 1 설명', ft2: '특장점 2', fd2: '특장점 2 설명', ft3: '특장점 3', fd3: '특장점 3 설명', info: '맨 아래 작은 글' },
     bundle: { name: '상품명', sub: '한 줄 설명', dp1: '묶음 가격', price: '낱개 가격', info: '맨 아래 작은 글' },
+    center: { name: '상품명', sub: '한 줄 설명', price: '가격', info: '맨 아래 작은 글' },
+    fresh: { name: '상품명', sub: '한 줄 설명', price: '가격', info: '맨 아래 작은 글' },
+    rank: { rn1: '1위 상품', rd1: '1위 설명', rp1: '1위 가격', rn2: '2위 상품', rd2: '2위 설명', rp2: '2위 가격', rn3: '3위 상품', rd3: '3위 설명', rp3: '3위 가격', info: '맨 아래 작은 글' },
+    list: { items: '상품과 가격', info: '맨 아래 작은 글' },
+    qr: {},
     notice: {},
   };
   const PRESETS = [
@@ -39,8 +49,15 @@
     icon3: 'check', ft3: '특장점 셋', fd3: '짧은 설명을\n두 줄로 적어요',
     noticeLand: '', noticeFoot: '',
     dq1: '4', dp1: '10000', dq2: '', dp2: '', dq3: '', dp3: '', showUnit: true,
+    freshKicker: '신상품',
+    rankTitle: '우리 매장\n베스트 3',
+    rn1: '예시 상품 하나', rd1: '짧은 설명을 적어요', rp1: '5000',
+    rn2: '예시 상품 둘', rd2: '짧은 설명을 적어요', rp2: '8000',
+    rn3: '예시 상품 셋', rd3: '짧은 설명을 적어요', rp3: '12000',
+    listTitle: '가격표', items: '예시 상품 하나\t3000\n예시 상품 둘\t5000\n예시 상품 셋\t8000\n예시 상품 넷\t10000\n예시 상품 다섯\t12000',
+    qrTitle: '휴대폰으로\n찍어 보세요', qrUrl: '', qrSub: '카메라를 켜고 네모를 비추면 바로 열려요', qrShow: false,
     info: '규격과 재질 및 원산지를 여기에 적어요',
-    photo: '', photoName: '', photoZoom: 100, photoFill: false, noPhoto: false, logo: '', logoName: '',
+    photo: '', photoName: '', photoZoom: 100, photoRatio: 0, photoFill: false, noPhoto: false, logo: '', logoName: '',
   };
 
   let pops = [];        // 만든 POP 목록 (오래된 것부터)
@@ -82,8 +99,9 @@
       const base = pop[k];
       if (typeof base === 'boolean') pop[k] = !!raw[k];
       else if (k === 'photoZoom') pop[k] = Math.min(250, Math.max(100, Number(raw[k]) || 100));
+      else if (k === 'photoRatio') pop[k] = Math.min(20, Math.max(0, Number(raw[k]) || 0));
       else if (k === 'photo' || k === 'logo') pop[k] = IMAGE_OK.test(String(raw[k])) ? String(raw[k]) : '';
-      else pop[k] = String(raw[k] == null ? '' : raw[k]).slice(0, 500);
+      else pop[k] = String(raw[k] == null ? '' : raw[k]).slice(0, k === 'items' || k === 'qrUrl' ? 3000 : 500);
     }
     if (raw.touched && typeof raw.touched === 'object') Object.keys(raw.touched).forEach((k) => { if (k in SAMPLE) pop.touched[k] = true; });
     if (Number(raw.createdAt)) pop.createdAt = Number(raw.createdAt);
@@ -163,7 +181,12 @@
     const rate = discountRate(current.price, current.salePrice);
     $('rateLine').textContent = rate ? `할인율 ${rate}% (정가와 판매가로 자동 계산, 소수점은 버려요)` : '';
     $('zoomVal').textContent = `${current.photoZoom}%`;
+    const address = qrAddress(current.qrUrl);
+    $('qrNote').textContent = address ? `이 QR은 ${readable(address)} 로 열려요. 인쇄하면 휴대폰으로 꼭 한 번 찍어 보세요.` : '';
   }
+
+  // 한글 주소는 읽을 수 있게 풀어서 보여 준다
+  function readable(address) { try { return decodeURI(address); } catch (err) { return address; } }
 
   function drawTypes() {
     const grid = $('typeGrid');
@@ -210,6 +233,7 @@
       else el.value = el.dataset.num && v ? won(v) : v;
     });
     $$('input[name="store"]').forEach((el) => { el.checked = el.value === current.store; });
+    if (current.type === 'list') drawItems();
     syncPhoto();
     drawTypes();
     draw();
@@ -274,10 +298,70 @@
     $('presetRow').appendChild(btn);
   });
 
+  /* ── 가격표 줄 ── */
+  function drawItems() {
+    const rows = itemsOf(current);
+    $('itemRows').innerHTML = '';
+    rows.forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = `<input type="text" class="form-input" data-item="n" autocomplete="off" placeholder="상품명" aria-label="${i + 1}번째 상품명" />`
+        + `<input type="text" inputmode="numeric" class="form-input" data-item="v" autocomplete="off" placeholder="가격" aria-label="${i + 1}번째 가격" />`
+        + `<button type="button" class="btn btn-ghost-small" data-item="x" aria-label="${i + 1}번째 줄 빼기">✕</button>`;
+      row.children[0].value = r.n;
+      row.children[1].value = r.v ? won(r.v) : '';
+      $('itemRows').appendChild(row);
+    });
+    $('itemAdd').disabled = rows.length >= MAX_ITEMS;
+  }
+  function setItems(rows) {
+    current.items = rows.map((r) => `${r.n.replace(/[\t\n]/g, ' ')}\t${digits(r.v)}`).join('\n');
+    current.touched.items = true;
+    changed();
+  }
+  const readItems = () => $$('.item-row', $('itemRows')).map((el) => ({ n: el.children[0].value, v: digits(el.children[1].value).slice(0, 9) }));
+  $('itemRows').addEventListener('input', () => setItems(readItems()));
+  $('itemRows').addEventListener('focusin', (e) => { if (!current.touched.items && e.target.select) setTimeout(() => e.target.select(), 0); });
+  $('itemRows').addEventListener('focusout', (e) => {
+    if (e.target.dataset.item === 'v') { const v = digits(e.target.value).slice(0, 9); e.target.value = v ? won(v) : ''; }
+  });
+  $('itemRows').addEventListener('click', (e) => {
+    if (e.target.dataset.item !== 'x') return;
+    const at = [...$('itemRows').children].indexOf(e.target.parentElement);
+    const rows = readItems();
+    rows.splice(at, 1);
+    setItems(rows.length ? rows : [{ n: '', v: '' }]);
+    drawItems();
+  });
+  function addItem() {
+    const rows = readItems();
+    if (rows.length >= MAX_ITEMS) { toast(`한 장에는 ${MAX_ITEMS}줄까지 들어가요. 새 POP에 이어서 만드세요.`); return; }
+    setItems([...rows, { n: '', v: '' }]);
+    drawItems();
+    $('itemRows').lastElementChild.children[0].focus();
+  }
+  $('itemAdd').addEventListener('click', addItem);
+  $('itemRows').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (e.target.dataset.item === 'n') e.target.nextElementSibling.focus();
+    else if (e.target.dataset.item === 'v') {
+      const next = e.target.parentElement.nextElementSibling;
+      if (next) next.children[0].focus(); else addItem();
+    }
+  });
+  $('itemClear').addEventListener('click', () => {
+    const before = current.items, pop = current;
+    setItems([{ n: '', v: '' }]);
+    drawItems();
+    toast('가격표를 비웠어요.', '되돌리기', () => { pop.items = before; queueSave(pop); select(pop); });
+  });
+
   // 미리보기나 알림을 누르면 고칠 칸으로 데려간다
   function focusField(f) {
     if (f === 'photo') f = 'photoBtn';
     const el = f === 'photoBtn' ? $('photoBtn') : f === 'logo' ? $('logoBtn')
+      : /^item\d+$/.test(f) ? ($('itemRows').children[Number(f.slice(4))] || { children: [] }).children[0]
       : $$(`[data-k="${f}"]`).find((x) => !x.closest('.off'));
     if (!el) return;
     el.scrollIntoView({ block: 'center' });
@@ -332,7 +416,32 @@
     });
     if (hits.length > 40) box.insertAdjacentHTML('beforeend', `<p class="book-empty">${hits.length}개 중 40개만 보여요. 더 자세히 적어 보세요.</p>`);
   }
+  // 가격표형: 이어서 고를 수 있게 찾은 목록을 열어 둔 채 줄을 붙인다
+  function pickToList(it) {
+    const rows = current.touched.items ? itemsOf(current).filter((r) => r.n || r.v) : [];
+    if (rows.length >= MAX_ITEMS) { toast(`한 장에는 ${MAX_ITEMS}줄까지 들어가요. 새 POP에 이어서 만드세요.`); return; }
+    rows.push({ n: plainName(it.name), v: digits(it.price) });
+    setItems(rows);
+    drawItems();
+    bookNote(true);
+    toast(`${rows.length}번째 줄에 넣었어요. 이어서 더 고르세요.`);
+  }
+  // 베스트 순위형: 예시가 남았거나 비어 있는 자리부터 채운다
+  function pickToRank(it) {
+    const i = [1, 2, 3].find((n) => !current.touched['rn' + n] || !String(current['rn' + n]).trim());
+    if (!i) { toast('세 자리가 모두 찼어요. 바꿀 순위의 상품명을 지우고 다시 고르세요.'); return; }
+    current['rn' + i] = plainName(it.name);
+    current['rp' + i] = digits(it.price);
+    if (!current.touched['rd' + i]) current['rd' + i] = '';
+    ['rn', 'rp', 'rd'].forEach((k) => { current.touched[k + i] = true; });
+    changed();
+    syncForm();
+    bookNote(true);
+    toast(`${i}위에 넣었어요. 순서가 맞는지 확인하세요.`);
+  }
   function pickBook(it) {
+    if (current.type === 'list') { pickToList(it); return; }
+    if (current.type === 'rank') { pickToRank(it); return; }
     // 다른 상품의 판매가와 묶음 가격이 남지 않게 비운다
     Object.assign(current, { name: plainName(it.name), price: digits(it.price), salePrice: '', dp1: '', dp2: '', dp3: '' });
     ['name', 'price', 'salePrice', 'dp1'].forEach((k) => { current.touched[k] = true; });
@@ -371,16 +480,17 @@
         const px = c.getImageData(0, 0, cv.width, cv.height).data;
         for (let i = 3; i < px.length; i += 4) if (px[i] < 250) { clear = true; break; }
       }
-      return clear ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.93);
+      return { src: clear ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.93), ratio: cv.width / cv.height };
     } finally { URL.revokeObjectURL(url); }
   }
   async function setImage(key, file) {
     if (!file) return;
     const pop = current;
     try {
-      pop[key] = await readImage(file, MAX_SIDE[key]);
+      const got = await readImage(file, MAX_SIDE[key]);
+      pop[key] = got.src;
       pop[key + 'Name'] = file.name;
-      if (key === 'photo') { pop.noPhoto = false; pop.photoZoom = 100; }
+      if (key === 'photo') { pop.noPhoto = false; pop.photoZoom = 100; pop.photoRatio = got.ratio; }
       queueSave(pop);
       if (pop === current) syncForm(); else drawShelf();
     } catch (err) {
@@ -403,6 +513,15 @@
     const file = e.dataTransfer && e.dataTransfer.files[0];
     if (file && zone.contains(e.target)) setImage('photo', file);
   });
+
+  // 예전에 저장한 POP 에는 사진 비율이 없으니 한 번 재서 채운다
+  async function fillRatio(list) {
+    await Promise.all(list.filter((p) => p.photo && !p.photoRatio).map(async (p) => {
+      const img = new Image();
+      img.src = p.photo;
+      try { await img.decode(); p.photoRatio = img.naturalWidth / img.naturalHeight; queueSave(p); } catch (err) { /* 비율 없이도 그려진다 */ }
+    }));
+  }
 
   /* ── 내 POP 목록 ── */
   $('newBtn').addEventListener('click', () => {
@@ -453,6 +572,7 @@
       const data = JSON.parse(await file.text());
       const got = (data && data.app === 'pop-maker' && Array.isArray(data.pops) ? data.pops : []).map(cleanPop).filter(Boolean);
       if (!got.length) throw new Error('형식 오류');
+      await fillRatio(got);
       got.forEach((p) => { p.id = newId(); p.createdAt = Date.now(); pops.push(p); queueSave(p); });
       select(got[0]);
       toast(`POP ${got.length}장을 불러와서 목록 뒤에 붙였어요.`);
@@ -536,6 +656,7 @@
         .filter(Boolean).sort((a, b) => a.createdAt - b.createdAt);
       showSave(true);
     } catch (err) { showSave(false); }
+    await fillRatio(pops);
     if (!pops.length) pops = [createPop('sale', 'homecc')];
     select(pops[pops.length - 1]);
   }

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="preload" href="fonts/Pretendard-Black.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css?v=20261226a" />
+  <link rel="stylesheet" href="style.css?v=20261226c" />
 </head>
 <body>
 
@@ -50,7 +50,7 @@
       </div>
     </section>
 
-    <section class="panel-section" data-for="sale intro bundle">
+    <section class="panel-section" data-for="sale intro bundle center fresh rank list">
       <h2 class="section-title"><span class="step-badge">3</span> 바코드북에서 상품 찾기</h2>
       <input type="search" class="form-input" id="bookSearch" autocomplete="off" placeholder="상품명이나 바코드 (초성도 돼요: ㅂㄷㅇ)" />
       <div class="book-list" id="bookList" hidden></div>
@@ -117,6 +117,55 @@
         <input type="text" class="form-input" id="f-bundleKicker" data-k="bundleKicker" autocomplete="off" />
       </div>
 
+      <!-- 신상품형 -->
+      <div class="form-group" data-for="fresh">
+        <label class="form-label" for="f-freshKicker">행사 문구</label>
+        <input type="text" class="form-input" id="f-freshKicker" data-k="freshKicker" autocomplete="off" />
+      </div>
+
+      <!-- 베스트 순위형 -->
+      <div class="form-group" data-for="rank">
+        <label class="form-label" for="f-rankTitle">제목 (엔터를 치면 줄이 바뀌어요)</label>
+        <textarea class="form-input" id="f-rankTitle" data-k="rankTitle" rows="2"></textarea>
+      </div>
+      <div class="form-group" data-for="rank">
+        <span class="form-label">순위 (비워 두면 그 줄은 빠져요)</span>
+        <div class="rank-row"><b>1위</b><input type="text" class="form-input" id="f-rn1" data-k="rn1" autocomplete="off" aria-label="1위 상품명" placeholder="상품명" /><input type="text" inputmode="numeric" class="form-input" id="f-rp1" data-k="rp1" data-num="1" autocomplete="off" aria-label="1위 가격" placeholder="가격" /><input type="text" class="form-input rank-desc" id="f-rd1" data-k="rd1" autocomplete="off" aria-label="1위 설명" placeholder="짧은 설명 (선택)" /></div>
+        <div class="rank-row"><b>2위</b><input type="text" class="form-input" id="f-rn2" data-k="rn2" autocomplete="off" aria-label="2위 상품명" placeholder="상품명" /><input type="text" inputmode="numeric" class="form-input" id="f-rp2" data-k="rp2" data-num="1" autocomplete="off" aria-label="2위 가격" placeholder="가격" /><input type="text" class="form-input rank-desc" id="f-rd2" data-k="rd2" autocomplete="off" aria-label="2위 설명" placeholder="짧은 설명 (선택)" /></div>
+        <div class="rank-row"><b>3위</b><input type="text" class="form-input" id="f-rn3" data-k="rn3" autocomplete="off" aria-label="3위 상품명" placeholder="상품명" /><input type="text" inputmode="numeric" class="form-input" id="f-rp3" data-k="rp3" data-num="1" autocomplete="off" aria-label="3위 가격" placeholder="가격" /><input type="text" class="form-input rank-desc" id="f-rd3" data-k="rd3" autocomplete="off" aria-label="3위 설명" placeholder="짧은 설명 (선택)" /></div>
+        <p class="note">순위는 직접 정해서 적으세요. 실제로 많이 팔린 순서대로 적어야 손님이 오해하지 않아요.</p>
+      </div>
+
+      <!-- 가격표형 -->
+      <div class="form-group" data-for="list">
+        <label class="form-label" for="f-listTitle">제목</label>
+        <input type="text" class="form-input" id="f-listTitle" data-k="listTitle" autocomplete="off" />
+      </div>
+      <div class="form-group" data-for="list">
+        <span class="form-label">상품과 가격 (24줄까지, 위에서 상품을 누르면 아래에 이어서 붙어요)</span>
+        <div class="item-rows" id="itemRows"></div>
+        <div class="save-btn-row">
+          <button class="btn btn-outline-small" id="itemAdd" type="button">➕ 줄 추가</button>
+          <button class="btn btn-outline-small" id="itemClear" type="button">모두 비우기</button>
+        </div>
+      </div>
+
+      <!-- QR 안내형 -->
+      <div class="form-group" data-for="qr">
+        <label class="form-label" for="f-qrUrl">QR을 찍으면 열릴 주소</label>
+        <input type="text" inputmode="url" class="form-input" id="f-qrUrl" data-k="qrUrl" autocomplete="off" spellcheck="false" placeholder="예: smartstore.naver.com/가게이름" />
+        <p class="note strong" id="qrNote"></p>
+      </div>
+      <div class="form-group" data-for="qr">
+        <label class="form-label" for="f-qrTitle">큰 문구 (엔터를 치면 줄이 바뀌어요)</label>
+        <textarea class="form-input" id="f-qrTitle" data-k="qrTitle" rows="2"></textarea>
+      </div>
+      <div class="form-group" data-for="qr">
+        <label class="form-label" for="f-qrSub">아래 설명 (선택)</label>
+        <input type="text" class="form-input" id="f-qrSub" data-k="qrSub" autocomplete="off" />
+      </div>
+      <label class="check-row" data-for="qr"><input type="checkbox" data-k="qrShow" id="f-qrShow" /> QR 아래에 주소도 글자로 보여 주기</label>
+
       <!-- 상품 소개형 -->
       <div class="form-group" data-for="intro">
         <label class="form-label" for="f-headline">큰 문구 (엔터를 치면 줄이 바뀌어요)</label>
@@ -127,11 +176,11 @@
         <input type="text" class="form-input" id="f-point" data-k="point" autocomplete="off" />
       </div>
 
-      <div class="form-group" data-for="sale intro bundle">
+      <div class="form-group" data-for="sale intro bundle center fresh">
         <label class="form-label" for="f-name">상품명</label>
         <textarea class="form-input" id="f-name" data-k="name" rows="2"></textarea>
       </div>
-      <div class="form-group" data-for="sale bundle">
+      <div class="form-group" data-for="sale bundle center fresh">
         <label class="form-label" for="f-sub">한 줄 설명 (선택)</label>
         <input type="text" class="form-input" id="f-sub" data-k="sub" autocomplete="off" />
       </div>
@@ -151,6 +200,11 @@
       <div class="form-group" data-for="intro">
         <label class="form-label" for="f-price-intro">판매가 (원)</label>
         <input type="text" inputmode="numeric" class="form-input" id="f-price-intro" data-k="price" data-num="1" autocomplete="off" />
+      </div>
+
+      <div class="form-group" data-for="center fresh">
+        <label class="form-label" for="f-price-center">가격 (원, 비워 두면 안 나와요)</label>
+        <input type="text" inputmode="numeric" class="form-input" id="f-price-center" data-k="price" data-num="1" autocomplete="off" />
       </div>
 
       <div class="form-group" data-for="bundle">
@@ -173,14 +227,15 @@
         <p class="note">간식과 사료는 병을 낫게 하거나 막아 준다는 말을 쓰면 안 돼요. 제품 포장에 적힌 표현만 쓰세요.</p>
       </div>
 
-      <div class="form-group" data-for="sale intro bundle">
+      <div class="form-group" data-for="sale intro bundle center fresh rank list">
         <label class="form-label" for="f-info">맨 아래 작은 글 (규격, 재질, 원산지, 행사 기간 등)</label>
         <textarea class="form-input" id="f-info" data-k="info" rows="2"></textarea>
       </div>
     </section>
 
-    <section class="panel-section" data-for="sale intro bundle">
-      <h2 class="section-title"><span class="step-badge">5</span> 사진과 로고</h2>
+    <section class="panel-section" data-for="sale intro bundle center fresh rank list qr">
+      <h2 class="section-title"><span class="step-badge">5</span> <span><span data-for="sale intro bundle center fresh">사진과 </span>로고</span></h2>
+      <div class="stack" data-for="sale intro bundle center fresh">
       <div class="upload-zone" id="photoZone">
         <input type="file" id="photoInput" accept="image/*" hidden />
         <button class="btn btn-outline" id="photoBtn" type="button">🖼️ 제품 사진 고르기</button>
@@ -192,11 +247,12 @@
           <label class="setting-label" for="f-photoZoom">사진 확대</label>
           <div class="slider-wrap"><input type="range" class="setting-slider" id="f-photoZoom" data-k="photoZoom" min="100" max="250" step="5" /><span class="slider-val" id="zoomVal">100%</span></div>
         </div>
-        <label class="check-row"><input type="checkbox" data-k="photoFill" id="f-photoFill" /> 둥근 칸에 꽉 채우기 (배경이 있는 사진용)</label>
+        <label class="check-row"><input type="checkbox" data-k="photoFill" id="f-photoFill" /> 사진 칸에 꽉 채우기 (배경이 있는 사진용)</label>
       </div>
       <label class="check-row"><input type="checkbox" data-k="noPhoto" id="f-noPhoto" /> 사진 없이 글자를 크게</label>
       <p class="note" id="charNote" hidden>국립공원 캐릭터는 승인받은 원본 그림만 넣어 주세요.</p>
       <div class="setting-divider"></div>
+      </div>
       <div class="form-group">
         <label class="form-label" for="f-brand">브랜드나 매장 이름 (선택)</label>
         <input type="text" class="form-input" id="f-brand" data-k="brand" autocomplete="off" />
@@ -257,8 +313,9 @@
 <div class="print-area" id="printArea"></div>
 
 <script src="../barcode/data.js?v=3"></script>
-<script src="icons.js?v=20261226a"></script>
-<script src="layout.js?v=20261226a"></script>
-<script src="app.js?v=20261226a"></script>
+<script src="icons.js?v=20261226c"></script>
+<script src="qrcode.js?v=20261226c"></script>
+<script src="layout.js?v=20261226c"></script>
+<script src="app.js?v=20261226c"></script>
 </body>
 </html>
