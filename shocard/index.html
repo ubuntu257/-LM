@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261226" />
+  <link rel="stylesheet" href="style.css?v=20261226b" />
 </head>
 <body>
 
@@ -144,8 +144,12 @@
         <input type="color" id="nameColorPicker" autocomplete="off" value="#111111" class="color-picker" />
       </div>
       <div class="setting-row">
+        <label class="setting-label">제품 설명 색상</label>
+        <input type="color" id="descColorPicker" autocomplete="off" value="#cc0000" class="color-picker" />
+      </div>
+      <div class="setting-row">
         <label class="setting-label">브랜드명 색상</label>
-        <input type="color" id="brandColorPicker" autocomplete="off" value="#cc0000" class="color-picker" />
+        <input type="color" id="brandColorPicker" autocomplete="off" value="#14702f" class="color-picker" />
       </div>
       <div class="setting-row">
         <label class="setting-label">가격 색상</label>
@@ -198,6 +202,13 @@
         <div class="slider-wrap">
           <input type="range" id="descSizeInput" autocomplete="off" min="8" max="20" value="12" class="setting-slider" />
           <span class="slider-val" id="descSizeVal">12</span>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label class="setting-label">상품명↔설명 간격</label>
+        <div class="slider-wrap">
+          <input type="range" id="nameDescGapInput" autocomplete="off" min="0" max="20" value="3" class="setting-slider" />
+          <span class="slider-val" id="nameDescGapVal">3</span>
         </div>
       </div>
       <div class="setting-row">
@@ -391,6 +402,6 @@
 <!-- 인쇄 영역 -->
 <div class="print-area" id="printArea"></div>
 
-<script src="app.js?v=20261226"></script>
+<script src="app.js?v=20261226b"></script>
 </body>
 </html>

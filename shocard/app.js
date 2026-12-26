@@ -11,7 +11,8 @@ const state = {
   cols: 4,
   currency: '₩',
   nameColor: '#111111',
-  brandColor: '#cc0000',
+  brandColor: '#14702f',
+  descColor: '#cc0000',
   priceColor: '#111111',
   perPage: 'auto',
   cardWidthMm: 60,   // mm
@@ -25,6 +26,7 @@ const state = {
   salePriceSize: 37,   // px
   subNameSize: 11,     // px (다국어 번역명)
   descSize: 12,        // px (제품 설명)
+  nameDescGap: 3,      // px (상품명과 설명 사이)
 };
 
 /* ── DOM 참조 ── */
@@ -67,6 +69,8 @@ const promoBadgeSizeInput = $('promoBadgeSizeInput');
 const origPriceSizeInput = $('origPriceSizeInput');
 const salePriceSizeInput = $('salePriceSizeInput');
 const descSizeInput    = $('descSizeInput');
+const descColorPicker  = $('descColorPicker');
+const nameDescGapInput = $('nameDescGapInput');
 
 /* ── 엑셀 파싱 (A=상품명 B=브랜드명 C=가격 D=할인문구 E=행사가격 F=영문 G=중국어 H=일본어 I=제품설명) ── */
 function parseExcel(file) {
@@ -257,7 +261,7 @@ function buildCardHTML(item, isPrint = false, withButtons = !isPrint) {
 
   // 제품 설명: 상품명과 가격 사이
   const descBlock = item.desc
-    ? `<div class="card-desc" style="${nameColorStyle}; -webkit-line-clamp:${descLines.get(String(item.id)) || 2}">${escHtml(item.desc)}</div>`
+    ? `<div class="card-desc" style="color:${escHtml(state.descColor)}; -webkit-line-clamp:${descLines.get(String(item.id)) || 2}">${escHtml(item.desc)}</div>`
     : '';
 
   const editAttr = withButtons ? 'tabindex="0" title="클릭하면 수정할 수 있어요"' : '';
@@ -343,6 +347,7 @@ function updateCardSizeCss() {
   document.documentElement.style.setProperty('--sale-price-size', state.salePriceSize + 'px');
   document.documentElement.style.setProperty('--subname-size', state.subNameSize + 'px');
   document.documentElement.style.setProperty('--desc-size', state.descSize + 'px');
+  document.documentElement.style.setProperty('--name-desc-gap', state.nameDescGap + 'px');
   queueFit();
 }
 
@@ -709,6 +714,7 @@ templateSelect.addEventListener('change', (e) => {
 colsSelect.addEventListener('change', (e) => { state.cols = Number(e.target.value); renderAll(); });
 currencySelect.addEventListener('change', (e) => { state.currency = e.target.value; renderAll(); });
 brandColorPicker.addEventListener('input', (e) => { state.brandColor = e.target.value; renderAll(); });
+descColorPicker.addEventListener('input', (e) => { state.descColor = e.target.value; renderAll(); });
 perPageSelect.addEventListener('change', (e) => { 
   const val = e.target.value;
   state.perPage = val === 'auto' ? 'auto' : Number(val); 
@@ -793,6 +799,11 @@ descSizeInput.addEventListener('input', (e) => {
   $('descSizeVal').textContent = state.descSize;
   updateCardSizeCss();
 });
+nameDescGapInput.addEventListener('input', (e) => {
+  state.nameDescGap = Number(e.target.value);
+  $('nameDescGapVal').textContent = state.nameDescGap;
+  updateCardSizeCss();
+});
 
 // 저장 / 불러오기
 $('saveCurrentBtn').addEventListener('click', saveCurrent);
@@ -817,6 +828,7 @@ const PIN_CONTROLS = {
   cols: colsSelect,
   currency: currencySelect,
   nameColor: nameColorPicker,
+  descColor: descColorPicker,
   brandColor: brandColorPicker,
   priceColor: priceColorPicker,
   perPage: perPageSelect,
@@ -825,6 +837,7 @@ const PIN_CONTROLS = {
   nameSize: nameSizeInput,
   subNameSize: subNameSizeInput,
   descSize: descSizeInput,
+  nameDescGap: nameDescGapInput,
   brandSize: brandSizeInput,
   brandNameGap: brandNameGapInput,
   priceSize: priceSizeInput,

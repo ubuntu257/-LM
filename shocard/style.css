@@ -853,9 +853,8 @@ body {
   font-size: var(--desc-size, 12px);
   font-weight: 500;
   line-height: 1.3;
-  margin-top: 3px;
+  margin-top: var(--name-desc-gap, 3px);
   margin-bottom: 3px;
-  opacity: .85;
   flex-shrink: 0;
   overflow: hidden;
   word-break: keep-all;
