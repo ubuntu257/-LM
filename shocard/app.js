@@ -24,6 +24,7 @@ const state = {
   origPriceSize: 18,   // px
   salePriceSize: 37,   // px
   subNameSize: 11,     // px (다국어 번역명)
+  descSize: 12,        // px (제품 설명)
 };
 
 /* ── DOM 참조 ── */
@@ -65,8 +66,9 @@ const priceSizeInput   = $('priceSizeInput');
 const promoBadgeSizeInput = $('promoBadgeSizeInput');
 const origPriceSizeInput = $('origPriceSizeInput');
 const salePriceSizeInput = $('salePriceSizeInput');
+const descSizeInput    = $('descSizeInput');
 
-/* ── 엑셀 파싱 (A=상품명 B=브랜드명 C=가격 D=할인문구 E=행사가격 F=영문 G=중국어 H=일본어) ── */
+/* ── 엑셀 파싱 (A=상품명 B=브랜드명 C=가격 D=할인문구 E=행사가격 F=영문 G=중국어 H=일본어 I=제품설명) ── */
 function parseExcel(file) {
   const reader = new FileReader();
   reader.onload = (e) => {
@@ -101,6 +103,7 @@ function parseExcel(file) {
         const nameEn    = row[5] != null ? String(row[5]).trim() : '';
         const nameZh    = row[6] != null ? String(row[6]).trim() : '';
         const nameJa    = row[7] != null ? String(row[7]).trim() : '';
+        const desc      = row[8] != null ? String(row[8]).trim() : '';
 
         if (!price) continue;
 
@@ -114,6 +117,7 @@ function parseExcel(file) {
           nameEn,
           nameZh,
           nameJa,
+          desc,
         });
       }
 
@@ -196,7 +200,7 @@ function buildPriceSection(item) {
 }
 
 /* ── 가격표 HTML 생성 ── */
-function buildCardHTML(item, isPrint = false) {
+function buildCardHTML(item, isPrint = false, withButtons = !isPrint) {
   const theme = state.theme;
   const cls   = isPrint ? 'price-card print-card' : 'price-card';
 
@@ -218,11 +222,11 @@ function buildCardHTML(item, isPrint = false) {
     ? `<div class="card-brand" style="color:${escHtml(state.brandColor)}">${escHtml(item.brand)}</div>`
     : '';
 
-  const copyBtn = isPrint
+  const copyBtn = !withButtons
     ? ''
     : `<button class="card-copy" data-id="${item.id}" title="복사">⧉</button>`;
 
-  const deleteBtn = isPrint
+  const deleteBtn = !withButtons
     ? ''
     : `<button class="card-delete" data-id="${item.id}" title="삭제">✕</button>`;
 
@@ -251,17 +255,79 @@ function buildCardHTML(item, isPrint = false) {
       </div>`;
   }
 
+  // 제품 설명: 상품명과 가격 사이
+  const descBlock = item.desc
+    ? `<div class="card-desc" style="${nameColorStyle}; -webkit-line-clamp:${descLines.get(String(item.id)) || 2}">${escHtml(item.desc)}</div>`
+    : '';
+
+  const editAttr = withButtons ? 'tabindex="0" title="클릭하면 수정할 수 있어요"' : '';
+
   return `
-    <div class="${cls} theme-${escHtml(theme)}" data-id="${item.id}" ${sizeStyle}>
+    <div class="${cls} theme-${escHtml(theme)}" data-id="${item.id}" ${editAttr} ${sizeStyle}>
       ${copyBtn}
       ${deleteBtn}
       <div class="card-inner">
         ${brandHtml}
         ${nameBlock}
+        ${descBlock}
         ${priceSection}
       </div>
     </div>
   `;
+}
+
+/* ── 제품 설명 줄 수 맞춤 ──
+   설명은 두 줄까지 보여주되, 인쇄 크기에서 가격이 밀려나면 한 줄로 줄인다.
+   인쇄용 여백이 화면보다 넓으므로 화면 밖에서 인쇄 크기로 그려 보고 판단한다. */
+const descLines = new Map();   // 가격표 id → 설명 줄 수 (1 또는 2)
+const fitBox = document.createElement('div');
+fitBox.className = 'fit-box';
+fitBox.setAttribute('aria-hidden', 'true');
+document.body.appendChild(fitBox);
+
+// 설명이 있는데도 칸이 모자란 가격표의 id 목록을 돌려준다
+function measureDescLines(items) {
+  const targets = items.filter(i => i.desc);
+  const overflowIds = new Set();
+  targets.forEach(i => descLines.set(String(i.id), 2));
+  if (targets.length === 0) return overflowIds;
+
+  fitBox.innerHTML = targets.map(i => buildCardHTML(i, true)).join('');
+  const rows = [...fitBox.querySelectorAll('.price-card')].map(card => ({
+    id: card.dataset.id,
+    inner: card.querySelector('.card-inner'),
+    desc: card.querySelector('.card-desc'),
+    price: card.querySelector('.card-price-section'),
+  }));
+  const isOver = (r) => {
+    const limit = r.inner.getBoundingClientRect().bottom - parseFloat(getComputedStyle(r.inner).paddingBottom);
+    return r.price.getBoundingClientRect().bottom > limit + 0.5;
+  };
+  const tight = rows.filter(isOver);
+  tight.forEach(r => { r.desc.style.webkitLineClamp = '1'; descLines.set(r.id, 1); });
+  tight.filter(isOver).forEach(r => overflowIds.add(r.id));
+  fitBox.innerHTML = '';
+  return overflowIds;
+}
+
+function fitDescriptions(root, items) {
+  const overflowIds = measureDescLines(items);
+  root.querySelectorAll('.price-card').forEach(card => {
+    const desc = card.querySelector('.card-desc');
+    if (desc) desc.style.webkitLineClamp = String(descLines.get(card.dataset.id) || 2);
+    card.classList.toggle('desc-overflow', overflowIds.has(card.dataset.id));
+  });
+}
+
+// 슬라이더를 끄는 동안 여러 번 불려도 화면 갱신마다 한 번만 계산
+let fitQueued = false;
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => {
+    fitQueued = false;
+    fitDescriptions(cardsGrid, state.items);
+  });
 }
 
 /* ── CSS 변수 업데이트 (카드 크기 및 폰트) ── */
@@ -276,11 +342,14 @@ function updateCardSizeCss() {
   document.documentElement.style.setProperty('--orig-price-size', state.origPriceSize + 'px');
   document.documentElement.style.setProperty('--sale-price-size', state.salePriceSize + 'px');
   document.documentElement.style.setProperty('--subname-size', state.subNameSize + 'px');
+  document.documentElement.style.setProperty('--desc-size', state.descSize + 'px');
+  queueFit();
 }
 
 /* ── 전체 렌더링 ── */
 function renderAll() {
   updateCardSizeCss();
+  $('editHint').style.display = state.items.length ? '' : 'none';
 
   if (state.items.length === 0) {
     emptyState.style.display       = 'flex';
@@ -355,6 +424,7 @@ function buildPrintPages() {
 }
 
 function doPrint() {
+  measureDescLines(state.items);
   printArea.innerHTML = buildPrintPages();
   setTimeout(() => window.print(), 100);
 }
@@ -362,13 +432,13 @@ function doPrint() {
 /* ── 엑셀 템플릿 다운로드 ── */
 function downloadTemplate() {
   const ws = XLSX.utils.aoa_to_sheet([
-    ['상품명(한글)', '브랜드명', '가격', '할인문구', '행사가격', '영문상품명', '중국어상품명', '일본어상품명'],
-    ['반달이 가방걸이', '골든베어상사', '10000', '이번주 특가', '', 'Bandal Bag Hanger', '半月熊包挂钩', 'バンダルバッグハンガー'],
-    ['해태 허니버터칩', '해태제과', '1500', '', '1200', 'Honey Butter Chip', '蜂蜜黄油薯片', 'ハニーバターチップ'],
-    ['오징어 스낵', '농심', '1000', '2개 1500원', '', 'Squid Snack', '鱿鱼零食', 'イカスナック'],
-    ['초코파이', '오리온', '3500', '행사상품', '2500', 'Choco Pie', '巧克力派', 'チョコパイ'],
+    ['상품명(한글)', '브랜드명', '가격', '할인문구', '행사가격', '영문상품명', '중국어상품명', '일본어상품명', '제품설명'],
+    ['반달이 가방걸이', '골든베어상사', '10000', '이번주 특가', '', 'Bandal Bag Hanger', '半月熊包挂钩', 'バンダルバッグハンガー', '가방을 바닥에 두지 않는 휴대용 걸이'],
+    ['해태 허니버터칩', '해태제과', '1500', '', '1200', 'Honey Butter Chip', '蜂蜜黄油薯片', 'ハニーバターチップ', ''],
+    ['오징어 스낵', '농심', '1000', '2개 1500원', '', 'Squid Snack', '鱿鱼零食', 'イカスナック', ''],
+    ['초코파이', '오리온', '3500', '행사상품', '2500', 'Choco Pie', '巧克力派', 'チョコパイ', ''],
   ]);
-  ws['!cols'] = [{ wch: 18 }, { wch: 14 }, { wch: 9 }, { wch: 16 }, { wch: 10 }, { wch: 20 }, { wch: 16 }, { wch: 22 }];
+  ws['!cols'] = [{ wch: 18 }, { wch: 14 }, { wch: 9 }, { wch: 16 }, { wch: 10 }, { wch: 20 }, { wch: 16 }, { wch: 22 }, { wch: 34 }];
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '가격표 데이터');
@@ -385,6 +455,7 @@ function addSingleItem() {
   const nameEn    = $('singleNameEn').value.trim();
   const nameZh    = $('singleNameZh').value.trim();
   const nameJa    = $('singleNameJa').value.trim();
+  const desc      = $('singleDesc').value.trim();
 
   if (!name || !price) {
     if (!name) { const el = $('singleName'); el.style.borderColor = '#ff6b6b'; el.focus(); setTimeout(() => { el.style.borderColor = ''; }, 2000); }
@@ -394,16 +465,81 @@ function addSingleItem() {
 
   state.items.push({
     id: Date.now() + Math.random(),
-    name, brand, price, promo, salePrice, nameEn, nameZh, nameJa,
+    name, brand, price, promo, salePrice, nameEn, nameZh, nameJa, desc,
   });
 
   ['singleName', 'singleBrand', 'singlePrice', 'singlePromo', 'singleSalePrice',
-   'singleNameEn', 'singleNameZh', 'singleNameJa']
+   'singleNameEn', 'singleNameZh', 'singleNameJa', 'singleDesc']
     .forEach(id => { $(id).value = ''; });
   $('singleName').focus();
 
   renderAll();
 }
+
+/* ═══════════════════════════════════════
+   가격표 클릭 → 수정 창
+═══════════════════════════════════════ */
+const editDialog = $('editDialog');
+const EDIT_FIELDS = {
+  name: 'editName', brand: 'editBrand', desc: 'editDesc', price: 'editPrice',
+  salePrice: 'editSalePrice', promo: 'editPromo',
+  nameEn: 'editNameEn', nameZh: 'editNameZh', nameJa: 'editNameJa',
+};
+let editingId = null;
+
+function readEditForm() {
+  const out = {};
+  for (const [key, id] of Object.entries(EDIT_FIELDS)) out[key] = $(id).value.trim();
+  out.price     = out.price.replace(/[^0-9]/g, '');
+  out.salePrice = out.salePrice.replace(/[^0-9]/g, '');
+  return out;
+}
+
+function renderEditPreview() {
+  const draft = { ...readEditForm(), id: 'edit-draft' };
+  $('editPreview').innerHTML = buildCardHTML(draft, false, false);
+  fitDescriptions($('editPreview'), [draft]);
+}
+
+function openEdit(id) {
+  const item = state.items.find(i => String(i.id) === id);
+  if (!item) return;
+  editingId = id;
+  for (const [key, fieldId] of Object.entries(EDIT_FIELDS)) {
+    $(fieldId).value = item[key] || '';
+    $(fieldId).classList.remove('invalid');
+  }
+  $('editMultilang').style.display = state.template === 'multilang' ? 'flex' : 'none';
+  editDialog.showModal();
+  renderEditPreview();
+}
+
+function saveEdit() {
+  const values = readEditForm();
+  $('editName').classList.toggle('invalid', !values.name);
+  $('editPrice').classList.toggle('invalid', !values.price);
+  if (!values.name)  { $('editName').focus();  return; }
+  if (!values.price) { $('editPrice').focus(); return; }
+
+  const item = state.items.find(i => String(i.id) === editingId);
+  if (item) Object.assign(item, values);
+  editDialog.close();
+  renderAll();
+}
+
+cardsGrid.addEventListener('click', (e) => {
+  const card = e.target.closest('.price-card');
+  if (card) openEdit(card.dataset.id);
+});
+cardsGrid.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.classList.contains('price-card')) {
+    e.preventDefault();
+    openEdit(e.target.dataset.id);
+  }
+});
+$('editForm').addEventListener('input', renderEditPreview);
+$('editForm').addEventListener('submit', (e) => { e.preventDefault(); saveEdit(); });
+$('editCancelBtn').addEventListener('click', () => editDialog.close());
 
 /* ═══════════════════════════════════════
    저장 / 불러오기 (브라우저 보관 + 파일 입출력)
@@ -432,7 +568,8 @@ function refreshSaveList() {
 // 불러온 데이터(저장 슬롯/파일 공통)를 상태에 반영
 function applyLoadedData(data) {
   state.items = (data.items || []).map(it => ({ ...it, id: Date.now() + Math.random() }));
-  if (data.template === 'basic' || data.template === 'multilang') {
+  // 양식을 고정해 두었으면 불러온 목록의 양식으로 바꾸지 않는다
+  if (!('template' in getPins()) && (data.template === 'basic' || data.template === 'multilang')) {
     state.template = data.template;
     templateSelect.value = data.template;
     applyTemplateUI();
@@ -651,6 +788,12 @@ subNameSizeInput.addEventListener('input', (e) => {
   updateCardSizeCss();
 });
 
+descSizeInput.addEventListener('input', (e) => {
+  state.descSize = Number(e.target.value);
+  $('descSizeVal').textContent = state.descSize;
+  updateCardSizeCss();
+});
+
 // 저장 / 불러오기
 $('saveCurrentBtn').addEventListener('click', saveCurrent);
 $('loadSaveBtn').addEventListener('click', loadSave);
@@ -664,6 +807,82 @@ $('importFileInput').addEventListener('change', (e) => {
 // 초기 렌더링
 nameColorPicker.addEventListener('input', (e) => { state.nameColor = e.target.value; renderAll(); });
 priceColorPicker.addEventListener('input', (e) => { state.priceColor = e.target.value; renderAll(); });
+
+/* ═══════════════════════════════════════
+   레이아웃 값 고정 (체크하면 잠그고 브라우저에 보관)
+═══════════════════════════════════════ */
+const PIN_KEY = 'showcard_pins_v1';
+const PIN_CONTROLS = {
+  template: templateSelect,
+  cols: colsSelect,
+  currency: currencySelect,
+  nameColor: nameColorPicker,
+  brandColor: brandColorPicker,
+  priceColor: priceColorPicker,
+  perPage: perPageSelect,
+  cardWidth: cardWidthInput,
+  cardHeight: cardHeightInput,
+  nameSize: nameSizeInput,
+  subNameSize: subNameSizeInput,
+  descSize: descSizeInput,
+  brandSize: brandSizeInput,
+  brandNameGap: brandNameGapInput,
+  priceSize: priceSizeInput,
+  promoBadgeSize: promoBadgeSizeInput,
+  origPriceSize: origPriceSizeInput,
+  salePriceSize: salePriceSizeInput,
+};
+
+function getPins() {
+  try {
+    const pins = JSON.parse(localStorage.getItem(PIN_KEY) || '{}');
+    return pins && typeof pins === 'object' ? pins : {};
+  } catch (e) { return {}; }
+}
+function setPins(pins) {
+  try { localStorage.setItem(PIN_KEY, JSON.stringify(pins)); return true; }
+  catch (e) { alert('브라우저 저장공간에 쓸 수 없어 고정할 수 없습니다. (시크릿 모드 등)'); return false; }
+}
+
+function showPinned(control, checkbox, pinned) {
+  checkbox.checked = pinned;
+  control.disabled = pinned;
+  control.closest('.setting-row').classList.toggle('pinned', pinned);
+}
+
+function initPins() {
+  const pins = getPins();
+  for (const [key, control] of Object.entries(PIN_CONTROLS)) {
+    const row = control.closest('.setting-row');
+    const name = row.querySelector('.setting-label').textContent;
+    const label = document.createElement('label');
+    label.className = 'pin-check';
+    label.innerHTML = '<input type="checkbox" autocomplete="off" />고정';
+    row.appendChild(label);
+
+    const checkbox = label.firstChild;
+    checkbox.setAttribute('aria-label', `${name} 고정`);
+    checkbox.addEventListener('change', () => {
+      const current = getPins();
+      if (checkbox.checked) current[key] = control.value;
+      else delete current[key];
+      const saved = setPins(current);
+      showPinned(control, checkbox, saved ? checkbox.checked : !checkbox.checked);
+    });
+
+    if (key in pins) {
+      control.value = pins[key];
+      // 기존 변경 처리를 그대로 태워 화면과 상태를 함께 맞춘다
+      control.dispatchEvent(new Event('input'));
+      control.dispatchEvent(new Event('change'));
+      showPinned(control, checkbox, true);
+    }
+  }
+}
+
 applyTemplateUI();
 refreshSaveList();
+initPins();
 renderAll();
+// 웹폰트가 늦게 뜨면 글자 폭이 달라지므로 설명 줄 수를 다시 맞춘다
+if (document.fonts) document.fonts.addEventListener('loadingdone', queueFit);
