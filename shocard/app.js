@@ -655,6 +655,7 @@ function importFile(file) {
 // 엑셀 업로드
 excelInput.addEventListener('change', (e) => {
   if (e.target.files[0]) parseExcel(e.target.files[0]);
+  e.target.value = '';   // 고친 엑셀을 같은 이름으로 다시 골라도 변경 이벤트가 나도록 비운다
 });
 
 // 드래그 앤 드롭
