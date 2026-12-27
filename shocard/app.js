@@ -436,6 +436,10 @@ function doPrint() {
 
 /* ── 엑셀 템플릿 다운로드 ── */
 function downloadTemplate() {
+  if (typeof XLSX === 'undefined') {
+    alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.');
+    return;
+  }
   const ws = XLSX.utils.aoa_to_sheet([
     ['상품명(한글)', '브랜드명', '가격', '할인문구', '행사가격', '영문상품명', '중국어상품명', '일본어상품명', '제품설명'],
     ['반달이 가방걸이', '골든베어상사', '10000', '이번주 특가', '', 'Bandal Bag Hanger', '半月熊包挂钩', 'バンダルバッグハンガー', '가방을 바닥에 두지 않는 휴대용 걸이'],
@@ -734,6 +738,7 @@ cardHeightInput.addEventListener('change', (e) => {
 
 // 인쇄
 printBtn.addEventListener('click', doPrint);
+downloadBtn.addEventListener('click', downloadTemplate);
 
 // 전체 삭제
 clearAllBtn.addEventListener('click', () => {
