@@ -866,6 +866,7 @@ function setPins(pins) {
 function showPinned(control, checkbox, pinned) {
   checkbox.checked = pinned;
   control.disabled = pinned;
+  control.closest('.setting-row').querySelectorAll('.step-btn').forEach(btn => { btn.disabled = pinned; });
   control.closest('.setting-row').classList.toggle('pinned', pinned);
 }
 
@@ -899,8 +900,66 @@ function initPins() {
   }
 }
 
+/* ═══════════════════════════════════════
+   크기, 간격 미세조정 버튼 (− +)
+   한 번 누르면 한 칸, 누르고 있으면 계속 바뀐다
+═══════════════════════════════════════ */
+const FINE_STEP = 0.5;
+
+function nudge(control, dir) {
+  const next = Math.min(Number(control.max), Math.max(Number(control.min), Number(control.value) + dir * FINE_STEP));
+  if (next === Number(control.value)) return;
+  control.value = next;
+  // 슬라이더는 input, 숫자 칸은 change로 반영되므로 둘 다 알린다
+  control.dispatchEvent(new Event('input'));
+  control.dispatchEvent(new Event('change'));
+}
+
+function makeStepButton(control, dir, name) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'step-btn';
+  btn.textContent = dir < 0 ? '−' : '+';
+  btn.setAttribute('aria-label', `${name} ${dir < 0 ? '줄이기' : '늘리기'}`);
+
+  let timer = null;
+  let repeated = false;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  const repeat = () => {
+    if (btn.disabled) return;
+    repeated = true;
+    nudge(control, dir);
+    timer = setTimeout(repeat, 80);
+  };
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    stop();
+    repeated = false;
+    timer = setTimeout(repeat, 400);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => btn.addEventListener(type, stop));
+  window.addEventListener('blur', stop);
+  btn.addEventListener('click', () => {
+    if (!repeated) nudge(control, dir);   // 길게 누른 뒤 손을 뗄 때 한 칸 더 가지 않게 한다
+    repeated = false;
+  });
+  return btn;
+}
+
+function initStepButtons() {
+  document.querySelectorAll('.setting-slider, .setting-input-num').forEach(control => {
+    const row = control.closest('.setting-row');
+    const name = row.querySelector('.setting-label').textContent;
+    const valueEl = row.querySelector('.slider-val') || control;
+    control.step = FINE_STEP;
+    valueEl.before(makeStepButton(control, -1, name));
+    valueEl.after(makeStepButton(control, 1, name));
+  });
+}
+
 applyTemplateUI();
 refreshSaveList();
+initStepButtons();
 initPins();
 renderAll();
 // 웹폰트가 늦게 뜨면 글자 폭이 달라지므로 설명 줄 수를 다시 맞춘다
