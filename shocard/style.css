@@ -1261,6 +1261,11 @@ body {
   cursor: not-allowed;
 }
 
+/* 이름에 (mm)가 있으니 숫자 뒤 단위는 숨겨 이름이 한 줄에 들어가게 한다 */
+.setting-row .num-unit {
+  display: none;
+}
+
 /* − + 버튼이 있으니 숫자 칸의 작은 화살표는 숨긴다 */
 .setting-input-num {
   width: 46px;
